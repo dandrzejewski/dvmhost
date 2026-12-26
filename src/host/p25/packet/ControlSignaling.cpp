@@ -729,18 +729,18 @@ bool ControlSignaling::process(uint8_t* data, uint32_t len, std::unique_ptr<lc::
                 case ExtendedFunctions::UNINHIBIT_ACK:
                     ::ActivityLogEx(LOG_P25, true, "radio uninhibit response from %u to %u", srcId, dstId);
                     break;
-                // Dynamic Regroup
+                // Dynamic Regroup -- the target field is the responding radio, the argument is the talkgroup
                 case ExtendedFunctions::DYN_REGRP_REQ_ACK:
-                    ::ActivityLogEx(LOG_P25, true, "radio dynamic regroup response from %u to TG%u", srcId, dstId);
+                    ::ActivityLogEx(LOG_P25, true, "radio dynamic regroup response from %u to TG%u", dstId, srcId);
                     break;
                 case ExtendedFunctions::DYN_REGRP_CANCEL_ACK:
-                    ::ActivityLogEx(LOG_P25, true, "radio dynamic regroup cancel response from %u to TG%u", srcId, dstId);
+                    ::ActivityLogEx(LOG_P25, true, "radio dynamic regroup cancel response from %u", dstId);
                     break;
                 case ExtendedFunctions::DYN_REGRP_LOCK_ACK:
-                    ::ActivityLogEx(LOG_P25, true, "radio dynamic regroup selector lock response from %u", srcId);
+                    ::ActivityLogEx(LOG_P25, true, "radio dynamic regroup selector lock response from %u", dstId);
                     break;
                 case ExtendedFunctions::DYN_REGRP_UNLOCK_ACK:
-                    ::ActivityLogEx(LOG_P25, true, "radio dynamic regroup selector unlock response from %u", srcId);
+                    ::ActivityLogEx(LOG_P25, true, "radio dynamic regroup selector unlock response from %u", dstId);
                     break;
                 }
 
@@ -1384,16 +1384,16 @@ bool ControlSignaling::processNetwork(uint8_t* data, uint32_t len, lc::LC& contr
                             break;
                         // Dynamic Regroup
                         case ExtendedFunctions::DYN_REGRP_REQ_ACK:
-                            ::ActivityLogEx(LOG_P25, false, "radio dynamic regroup response from %u to TG%u", srcId, dstId);
+                            ::ActivityLogEx(LOG_P25, false, "radio dynamic regroup response from %u to TG%u", dstId, srcId);
                             break;
                         case ExtendedFunctions::DYN_REGRP_CANCEL_ACK:
-                            ::ActivityLogEx(LOG_P25, false, "radio dynamic regroup cancel response from %u to TG%u", srcId, dstId);
+                            ::ActivityLogEx(LOG_P25, false, "radio dynamic regroup cancel response from %u", dstId);
                             break;
                         case ExtendedFunctions::DYN_REGRP_LOCK_ACK:
-                            ::ActivityLogEx(LOG_P25, false, "radio dynamic regroup selector lock response from %u", srcId);
+                            ::ActivityLogEx(LOG_P25, false, "radio dynamic regroup selector lock response from %u", dstId);
                             break;
                         case ExtendedFunctions::DYN_REGRP_UNLOCK_ACK:
-                            ::ActivityLogEx(LOG_P25, false, "radio dynamic regroup selector unlock response from %u", srcId);
+                            ::ActivityLogEx(LOG_P25, false, "radio dynamic regroup selector unlock response from %u", dstId);
                             break;
                         }
                     }

@@ -364,6 +364,20 @@ public:
         m_analogEnabled = false;
     }
 
+    /**
+     * @brief Records an activity log entry instead of sending it to the FNE.
+     * @param[in] message Activity log entry.
+     * @returns bool Always true.
+     */
+    bool writeActLog(const char* message) override
+    {
+        m_lastActivity = message;
+        return true;
+    }
+
+    /** @brief Gets the last recorded activity log entry. */
+    const std::string& lastActivity() const { return m_lastActivity; }
+
     /** @brief Marks the test network as ready to accept outbound frames. */
     void activateForTest() { m_status = network::NET_STAT_RUNNING; }
 
@@ -592,6 +606,7 @@ private:
     uint8_t m_lastTSDUControlByte;
     uint8_t m_lastTSDULCO;
     uint32_t m_tsduWriteCount;
+    std::string m_lastActivity;
 };
 
 // ---------------------------------------------------------------------------
@@ -924,6 +939,67 @@ TEST_CASE("P25 dynamic regroup responses are forwarded to the FNE as inbound TSD
         CHECK(harness.network()->lastTSDULCO() == p25::defines::TSBKO::IOSP_EXT_FNCT);
         CHECK((harness.network()->lastTSDUControlByte() & network::NET_CTRL_ISP) != 0U);
     }
+}
+
+TEST_CASE("P25 dynamic regroup responses log the responding radio",
+    "[p25][host][control][subscriber-operations][dyn-regrp]")
+{
+    struct ExpectedEntry {
+        uint32_t function;
+        const char* text;
+    };
+    const ExpectedEntry expected[] = {
+        { p25::defines::ExtendedFunctions::DYN_REGRP_REQ_ACK, "radio dynamic regroup response from 123456 to TG1001" },
+        { p25::defines::ExtendedFunctions::DYN_REGRP_CANCEL_ACK, "radio dynamic regroup cancel response from 123456" },
+        { p25::defines::ExtendedFunctions::DYN_REGRP_LOCK_ACK, "radio dynamic regroup selector lock response from 123456" },
+        { p25::defines::ExtendedFunctions::DYN_REGRP_UNLOCK_ACK, "radio dynamic regroup selector unlock response from 123456" }
+    };
+
+    const auto endsWith = [](const std::string& value, const std::string& suffix) {
+        return value.size() >= suffix.size() && value.compare(value.size() - suffix.size(), suffix.size(), suffix) == 0;
+    };
+
+    // activity entries are only produced while file logging is enabled
+    const std::string logRoot = "dvm-regroup-activity-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    LogFinalise(); // an earlier test may have left a log file open
+    REQUIRE(LogInitialise("/tmp", logRoot, 1U, 0U, false, false));
+
+    for (const ExpectedEntry& entry : expected) {
+        for (bool fromNetwork : { false, true }) {
+            P25HostHarness harness(true, true);
+            HostTestHooks::p25ConfigureU2U(*harness.m_control, false);
+            harness.m_ridLookup.addEntry(123456U, true, "regroup responder");
+
+            p25::lc::tsbk::IOSP_EXT_FNCT response;
+            response.setMFId(p25::defines::MFG_MOT);
+            response.setExtendedFunction(entry.function);
+            response.setSrcId(1001U);
+            response.setDstId(123456U);
+
+            uint8_t raw[p25::defines::P25_TSBK_LENGTH_BYTES] = { 0U };
+            response.encode(raw, true, true);
+
+            LogSetNetwork(static_cast<network::BaseNetwork*>(harness.network()));
+            const bool accepted = fromNetwork ? HostTestHooks::p25ProcessNetworkRawTSBK(*harness.m_control, raw) :
+                HostTestHooks::p25ProcessRawTSBK(*harness.m_control, raw);
+            LogSetNetwork(nullptr);
+
+            CAPTURE(entry.function, fromNetwork, harness.network()->lastActivity());
+            CHECK(accepted);
+            CHECK(endsWith(harness.network()->lastActivity(), entry.text));
+        }
+    }
+
+    LogFinalise();
+    REQUIRE(LogInitialise("", "", 0U, 0U, false, false)); // keep later tests from reopening the log file
+
+    time_t now;
+    ::time(&now);
+    struct tm* tm = ::localtime(&now);
+    char logFilename[256U];
+    ::snprintf(logFilename, sizeof(logFilename), "/tmp/%s-%04d-%02d-%02d.log", logRoot.c_str(),
+        tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday);
+    CHECK(::remove(logFilename) == 0);
 }
 
 TEST_CASE("P25 host REST dynamic regroup accepts only individual talkgroup IDs",
