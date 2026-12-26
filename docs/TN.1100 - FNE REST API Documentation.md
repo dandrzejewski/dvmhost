@@ -1864,7 +1864,7 @@ Content-Type: application/json
 - `peerId` (optional, integer): Target peer ID. Defaults to 0 (broadcast to all peers)
 - `command` (required, string): Command to execute (see supported commands below)
 - `dstId` (required, integer): Target radio ID
-- `tgId` (required for `dyn-regrp` only, integer): Target talkgroup ID for dynamic regroup
+- `tgId` (required for `dyn-regrp` only, integer): Target talkgroup ID for dynamic regroup (1-65534)
 
 **Supported Commands:**
 - `page`: Send call alert (page) to radio
@@ -1904,7 +1904,7 @@ Content-Type: application/json
     "message": "command was not valid"
   }
   ```
-- `400 Bad Request`: If tgId is missing for `dyn-regrp` command
+- `400 Bad Request`: If tgId is missing, not a whole number, or outside 1-65534 for `dyn-regrp` command
   ```json
   {
     "status": 400,

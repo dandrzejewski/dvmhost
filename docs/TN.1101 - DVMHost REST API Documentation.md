@@ -1860,7 +1860,7 @@ Content-Type: application/json
 - `dstId` (required for most commands, integer): Target radio ID (must not be 0)
   - **Not required for**: `"p25-setmfid"`
 - `mfId` (required for `p25-setmfid`, integer): Manufacturer ID (uint8_t)
-- `tgId` (required for `dyn-regrp`, integer): Target talkgroup ID
+- `tgId` (required for `dyn-regrp`, integer): Target talkgroup ID (1-65534)
 - `srcId` (required for `emerg`, integer): Source radio ID (must not be 0)
 
 **Response (Success):**

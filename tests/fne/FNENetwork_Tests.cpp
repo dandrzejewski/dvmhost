@@ -12,6 +12,9 @@
 
 #include "fne/FNETestHooks.h"
 #include "fne/HostFNE.h"
+#include "fne/restapi/RESTAPI.h"
+#include "fne/restapi/RESTDefines.h"
+#include "remote/RESTClient.h"
 #include "fne/network/callhandler/TagAnalogData.h"
 #include "fne/network/callhandler/TagP25Data.h"
 #include "fne/network/callhandler/TagDMRData.h"
@@ -20,6 +23,7 @@
 #include "fne/network/callhandler/packetdata/P25PacketData.h"
 #include "common/p25/P25Defines.h"
 #include "common/p25/data/DataHeader.h"
+#include "common/p25/lc/tsbk/IOSP_EXT_FNCT.h"
 #include "fne/network/UnitRouteRegistry.h"
 #include "common/analog/AnalogDefines.h"
 #include "common/BitManipulation.h"
@@ -28,6 +32,7 @@
 #include "common/lookups/RadioIdLookup.h"
 #include "common/lookups/TalkgroupRulesLookup.h"
 
+#include <asio.hpp>
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
@@ -608,6 +613,71 @@ TEST_CASE("FNE dynamic regroup responses are validated and routed by the respond
         CHECK_FALSE(FNETestHooks::processP25ExtendedFunction(harness.traffic, SOURCE_PEER_ID, response, 0U, SUBSCRIBER_ID));
         CHECK_FALSE(delivered(CONSOLE_PEER_ID));
     }
+}
+
+TEST_CASE("FNE REST dynamic regroup accepts only individual talkgroup IDs",
+    "[fne][restapi][subscriber-operations][dyn-regrp]")
+{
+    constexpr uint32_t SITE_PEER_ID = 1001U;
+    constexpr uint32_t SUBSCRIBER_ID = 123456U;
+
+    uint16_t port = 0U;
+    {
+        asio::io_service ioService;
+        asio::ip::tcp::acceptor acceptor(ioService, asio::ip::tcp::endpoint(asio::ip::address_v4::loopback(), 0U));
+        port = acceptor.local_endpoint().port();
+    }
+
+    FNEHarness harness;
+    FNETestHooks::addPeer(harness.traffic, SITE_PEER_ID, network::NET_STAT_RUNNING, true);
+    std::vector<uint8_t> payload;
+    uint8_t function = network::NET_FUNC::ILLEGAL;
+    uint8_t subFunction = network::NET_SUBFUNC::NOP;
+    FNETestHooks::capturePeerPayloadWrite(harness.traffic, payload, function, subFunction);
+
+    fne_restapi::RESTAPI api("127.0.0.1", port, "test-password", "", "", false, nullptr, false);
+    api.setNetwork(&harness.traffic);
+    REQUIRE(api.open());
+
+    const auto regroup = [&](const json::value& tgId) {
+        payload.clear();
+        json::object request = json::object();
+        request["command"].set<std::string>("dyn-regrp");
+        request["peerId"] = json::value((double)SITE_PEER_ID);
+        request["dstId"] = json::value((double)SUBSCRIBER_ID);
+        request["tgId"] = tgId;
+        json::object response = json::object();
+        RESTClient::send("127.0.0.1", port, "test-password", HTTP_PUT, PUT_P25_RID, request, response, false, 1000, false);
+        return response["status"].getDefault<int>(0);
+    };
+
+    for (double tgId : { 1.0, 1001.0, 65534.0 }) {
+        CAPTURE(tgId);
+        CHECK(regroup(json::value(tgId)) == 200);
+        CHECK(payload.size() > 24U + p25::defines::P25_TSDU_FRAME_LENGTH_BYTES);
+        if (payload.size() <= 24U + p25::defines::P25_TSDU_FRAME_LENGTH_BYTES)
+            continue;
+
+        p25::lc::tsbk::IOSP_EXT_FNCT command;
+        CHECK(command.decode(payload.data() + 24U));
+        CHECK(command.getExtendedFunction() == p25::defines::ExtendedFunctions::DYN_REGRP_REQ);
+        CHECK(command.getSrcId() == (uint32_t)tgId);
+        CHECK(command.getDstId() == SUBSCRIBER_ID);
+    }
+
+    // 4294968297 and -4294966295 both become 1001 when narrowed to 32 bits
+    for (double tgId : { 0.0, 65535.0, 16777217.0, 4294968297.0, -1.0, -4294966295.0, 1001.5 }) {
+        CAPTURE(tgId);
+        CHECK(regroup(json::value(tgId)) == 400);
+        CHECK(payload.empty());
+    }
+
+    CHECK(regroup(json::value(true)) == 400);
+    CHECK(regroup(json::value("1001")) == 400);
+    CHECK(regroup(json::value()) == 400);
+    CHECK(payload.empty());
+
+    api.close();
 }
 
 TEST_CASE("FNE unit route registry timestamps learned routes", "[fne][routing][u2u][registry]")

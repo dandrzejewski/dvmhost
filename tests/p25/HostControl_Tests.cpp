@@ -31,6 +31,9 @@
 #include "host/modem/Modem.h"
 #include "modem/port/IModemPort.h"
 #include "host/HostTestHooks.h"
+#include "host/restapi/RESTAPI.h"
+#include "host/restapi/RESTDefines.h"
+#include "remote/RESTClient.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -921,6 +924,63 @@ TEST_CASE("P25 dynamic regroup responses are forwarded to the FNE as inbound TSD
         CHECK(harness.network()->lastTSDULCO() == p25::defines::TSBKO::IOSP_EXT_FNCT);
         CHECK((harness.network()->lastTSDUControlByte() & network::NET_CTRL_ISP) != 0U);
     }
+}
+
+TEST_CASE("P25 host REST dynamic regroup accepts only individual talkgroup IDs",
+    "[p25][host][restapi][subscriber-operations][dyn-regrp]")
+{
+    const uint16_t port = reserveLoopbackPort();
+    P25HostHarness harness(true, false, 0U, 1U, false, false, true);
+    HostTestHooks::p25ConfigureU2U(*harness.m_control, false);
+
+    host_restapi::RESTAPI api("127.0.0.1", port, "test-password", "", "", false, nullptr, false);
+    api.setProtocols(nullptr, harness.m_control, nullptr);
+    REQUIRE(api.open());
+
+    const auto regroup = [&](const json::value& tgId) {
+        json::object request = json::object();
+        request["command"].set<std::string>("dyn-regrp");
+        request["dstId"] = json::value((double)123456U);
+        request["tgId"] = tgId;
+        json::object response = json::object();
+        RESTClient::send("127.0.0.1", port, "test-password", HTTP_PUT, PUT_P25_RID, request, response, false, 1000, false);
+        return response["status"].getDefault<int>(0);
+    };
+
+    uint8_t drained[p25::defines::P25_PDU_FRAME_LENGTH_BYTES + 2U] = { 0U };
+    for (double tgId : { 1.0, 1001.0, 65534.0 }) {
+        CAPTURE(tgId);
+        CHECK(regroup(json::value(tgId)) == 200);
+
+        uint8_t frame[p25::defines::P25_PDU_FRAME_LENGTH_BYTES + 2U] = { 0U };
+        const uint32_t length = harness.m_control->getFrame(frame);
+        CHECK(length == p25::defines::P25_TSDU_FRAME_LENGTH_BYTES + 2U);
+        if (length != p25::defines::P25_TSDU_FRAME_LENGTH_BYTES + 2U)
+            continue;
+
+        p25::lc::tsbk::IOSP_EXT_FNCT command;
+        CHECK(command.decode(frame + 2U));
+        CHECK(command.getExtendedFunction() == p25::defines::ExtendedFunctions::DYN_REGRP_REQ);
+        CHECK(command.getSrcId() == (uint32_t)tgId);
+        CHECK(command.getDstId() == 123456U);
+
+        // the command is repeated on the air, discard the remaining copies
+        while (harness.m_control->getFrame(drained) != 0U) { /* stub */ }
+    }
+
+    // 4294968297 and -4294966295 both become 1001 when narrowed to 32 bits
+    for (double tgId : { 0.0, 65535.0, 16777217.0, 4294968297.0, -1.0, -4294966295.0, 1001.5 }) {
+        CAPTURE(tgId);
+        CHECK(regroup(json::value(tgId)) == 400);
+        CHECK(harness.m_control->getFrame(drained) == 0U);
+    }
+
+    CHECK(regroup(json::value(true)) == 400);
+    CHECK(regroup(json::value("1001")) == 400);
+    CHECK(regroup(json::value()) == 400);
+    CHECK(harness.m_control->getFrame(drained) == 0U);
+
+    api.close();
 }
 
 TEST_CASE("P25 dedicated control channels silently discard network voice unless voice on control is enabled",

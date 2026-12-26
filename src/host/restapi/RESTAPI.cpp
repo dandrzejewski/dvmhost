@@ -30,6 +30,7 @@ using namespace host_restapi;
 #include <cstdio>
 #include <cstdlib>
 #include <cassert>
+#include <cmath>
 #include <cstring>
 
 #include <memory>
@@ -97,6 +98,23 @@ void errorPayload(HTTPPayload& reply, std::string message, HTTPPayload::StatusTy
     response["message"].set<std::string>(message);
 
     reply.payload(response);
+}
+
+/**
+ * @brief Helper to determine if a JSON value is a talkgroup ID a radio can be regrouped to.
+ *  The number is checked before it is narrowed to an integer, as narrowing can wrap an out of range
+ *  value into a valid one.
+ * @param tgId JSON value containing the talkgroup ID.
+ * @returns bool True, if the value is a whole number from 1 to 65534, otherwise false.
+ */
+bool isRegroupTalkgroupId(const json::value& tgId)
+{
+    if (!tgId.is<double>()) {
+        return false;
+    }
+
+    const double value = tgId.get<double>();
+    return value >= 1.0 && value < (double)p25::defines::TGID_ALL && std::floor(value) == value;
 }
 
 /**
@@ -1377,8 +1395,8 @@ void RESTAPI::restAPI_PutP25RID(const HTTPPayload& request, HTTPPayload& reply, 
         m_p25->control()->writeRF_TSDU_Ext_Func(ExtendedFunctions::UNINHIBIT, WUID_FNE, dstId);
     }
     else if (::strtolower(command) == RID_CMD_DYN_REGRP) {
-        // validate source ID is a integer within the JSON blob
-        if (!req["tgId"].is<uint32_t>()) {
+        // validate talkgroup ID is a individual talkgroup within the JSON blob
+        if (!isRegroupTalkgroupId(req["tgId"])) {
             errorPayload(reply, "talkgroup ID was not valid");
             return;
         }
