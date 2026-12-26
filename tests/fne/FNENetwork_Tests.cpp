@@ -548,6 +548,68 @@ TEST_CASE("FNE accepts peer dynamic regroup commands only from authorized peers"
     }
 }
 
+TEST_CASE("FNE dynamic regroup responses are validated and routed by the responding radio",
+    "[fne][network][subscriber-operations][dyn-regrp]")
+{
+    constexpr uint32_t SOURCE_PEER_ID = 1001U;
+    constexpr uint32_t HOST_PEER_ID = 1002U;
+    constexpr uint32_t NEIGHBOR_PEER_ID = 1003U;
+    constexpr uint32_t CONSOLE_PEER_ID = 1004U;
+    constexpr uint32_t SUBSCRIBER_ID = 123456U;
+    constexpr uint32_t TALKGROUP_ID = 1001U;
+
+    const uint32_t responses[] = {
+        p25::defines::ExtendedFunctions::DYN_REGRP_REQ_ACK, p25::defines::ExtendedFunctions::DYN_REGRP_CANCEL_ACK,
+        p25::defines::ExtendedFunctions::DYN_REGRP_LOCK_ACK, p25::defines::ExtendedFunctions::DYN_REGRP_UNLOCK_ACK
+    };
+    for (uint32_t response : responses) {
+        CAPTURE(response);
+        FNEHarness harness;
+        lookups::PeerListLookup peers("", 0U, false);
+        harness.traffic.setLookups(&harness.radios, nullptr, &harness.talkgroups, &peers, nullptr, nullptr);
+        FNETestHooks::addPeer(harness.traffic, SOURCE_PEER_ID, network::NET_STAT_RUNNING, true).peerClass(network::PEER_CONN_CLASS_STANDARD);
+        FNETestHooks::addPeer(harness.traffic, HOST_PEER_ID, network::NET_STAT_RUNNING, true).peerClass(network::PEER_CONN_CLASS_STANDARD);
+        FNETestHooks::addPeer(harness.traffic, NEIGHBOR_PEER_ID, network::NET_STAT_RUNNING, true).peerClass(network::PEER_CONN_CLASS_NEIGHBOR);
+        FNETestHooks::addPeer(harness.traffic, CONSOLE_PEER_ID, network::NET_STAT_RUNNING, true).peerClass(network::PEER_CONN_CLASS_CONSOLE);
+        FNETestHooks::configurePrivateCallRouting(harness.traffic, true, "allow", true, 60000U);
+        FNETestHooks::rejectUnknownRIDs(harness.traffic, true);
+
+        std::vector<uint32_t> writes;
+        FNETestHooks::capturePeerWrites(harness.traffic, writes);
+        const auto delivered = [&writes](uint32_t peerId) {
+            return std::find(writes.begin(), writes.end(), peerId) != writes.end();
+        };
+
+        // an unknown responding radio is rejected
+        CHECK_FALSE(FNETestHooks::processP25ExtendedFunction(harness.traffic, SOURCE_PEER_ID, response, TALKGROUP_ID, SUBSCRIBER_ID));
+        CHECK_FALSE(delivered(NEIGHBOR_PEER_ID));
+        CHECK_FALSE(delivered(CONSOLE_PEER_ID));
+
+        // a known responding radio is accepted, although the talkgroup is not a known radio
+        writes.clear();
+        harness.radios.addEntry(SUBSCRIBER_ID, true, "regroup responder");
+        CHECK(FNETestHooks::processP25ExtendedFunction(harness.traffic, SOURCE_PEER_ID, response, TALKGROUP_ID, SUBSCRIBER_ID));
+        CHECK(delivered(NEIGHBOR_PEER_ID));
+        CHECK(delivered(CONSOLE_PEER_ID));
+        CHECK_FALSE(delivered(HOST_PEER_ID));
+        CHECK_FALSE(delivered(SOURCE_PEER_ID));
+        CHECK(FNETestHooks::findUnitRoute(harness.traffic, TALKGROUP_ID) == 0U);
+
+        // a disabled radio that shares the talkgroup number does not affect the response
+        writes.clear();
+        harness.radios.addEntry(TALKGROUP_ID, false, "unrelated disabled radio");
+        CHECK(FNETestHooks::processP25ExtendedFunction(harness.traffic, SOURCE_PEER_ID, response, TALKGROUP_ID, SUBSCRIBER_ID));
+        CHECK(delivered(CONSOLE_PEER_ID));
+
+        // a disabled responding radio is rejected, including when the argument is zero
+        writes.clear();
+        harness.radios.addEntry(SUBSCRIBER_ID, false, "regroup responder");
+        CHECK_FALSE(FNETestHooks::processP25ExtendedFunction(harness.traffic, SOURCE_PEER_ID, response, TALKGROUP_ID, SUBSCRIBER_ID));
+        CHECK_FALSE(FNETestHooks::processP25ExtendedFunction(harness.traffic, SOURCE_PEER_ID, response, 0U, SUBSCRIBER_ID));
+        CHECK_FALSE(delivered(CONSOLE_PEER_ID));
+    }
+}
+
 TEST_CASE("FNE unit route registry timestamps learned routes", "[fne][routing][u2u][registry]")
 {
     network::UnitRouteRegistry registry(1000U);

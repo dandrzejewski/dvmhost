@@ -385,6 +385,14 @@ namespace network
              */
             bool isPeerPermitted(uint32_t peerId, p25::lc::LC& control, P25DEF::DUID::E duid, uint32_t streamId, bool fromUpstream = false);
             /**
+             * @brief Helper to determine if a TSBK is a radio's response to a dynamic regroup command.
+             *  These responses carry the responding radio in the target field, and the command argument
+             *  (e.g. a talkgroup ID) where other messages carry the source radio.
+             * @param[in] tsbk Instance of p25::lc::TSBK; may be null.
+             * @returns bool True, if the TSBK is a dynamic regroup response, otherwise false.
+             */
+            static bool isDynRegroupResponse(const p25::lc::TSBK* tsbk);
+            /**
              * @brief Helper to validate the P25 call stream.
              * @param peerId Peer ID.
              * @param control Instance of p25::lc::LC.

@@ -628,6 +628,40 @@ bool FNETestHooks::validateP25ExtendedFunction(TrafficNetwork& network, uint32_t
         p25::defines::FrameType::TERMINATOR, 1U);
 }
 
+/* Passes a Motorola extended function TSDU from a peer through the P25 frame processor. */
+
+bool FNETestHooks::processP25ExtendedFunction(TrafficNetwork& network, uint32_t peerId,
+    uint32_t function, uint32_t argument, uint32_t subscriberId)
+{
+    p25::lc::tsbk::IOSP_EXT_FNCT message;
+    message.setMFId(p25::defines::MFG_MOT);
+    message.setExtendedFunction(function);
+    message.setSrcId(argument);
+    message.setDstId(subscriberId);
+    message.setLastBlock(true);
+
+    uint8_t encoded[p25::defines::P25_TSDU_FRAME_LENGTH_BYTES];
+    ::memset(encoded, 0x00U, sizeof(encoded));
+    message.encode(encoded);
+
+    p25::lc::LC control;
+    control.setLCO(message.getLCO());
+    control.setMFId(message.getMFId());
+    control.setSrcId(argument);
+    control.setDstId(subscriberId);
+
+    uint32_t length = 0U;
+    UInt8Array frame = network.createP25_TSDUMessage(length, control, encoded, NET_CTRL_ISP);
+    return network.m_tagP25->processFrame(frame.get(), length, peerId, peerId, 1U, 105U);
+}
+
+/* Sets whether traffic from undefined radio IDs is rejected. */
+
+void FNETestHooks::rejectUnknownRIDs(TrafficNetwork& network, bool reject)
+{
+    network.m_rejectUnknownRID = reject;
+}
+
 /**
  * @brief Initializes an instance of the HostFNE class.
  */

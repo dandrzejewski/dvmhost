@@ -426,6 +426,23 @@ public:
     static bool validateP25ExtendedFunction(network::TrafficNetwork& network, uint32_t peerId,
         uint32_t function, uint32_t argument, uint32_t subscriberId);
     /**
+     * @brief Passes a Motorola extended function TSDU from a peer through the P25 frame processor.
+     * @param network The TrafficNetwork instance.
+     * @param peerId Originating peer ID.
+     * @param function Extended function code.
+     * @param argument Extended function argument.
+     * @param subscriberId Subscriber ID carried in the target field.
+     * @returns bool True when the FNE accepted the frame; otherwise, false.
+     */
+    static bool processP25ExtendedFunction(network::TrafficNetwork& network, uint32_t peerId,
+        uint32_t function, uint32_t argument, uint32_t subscriberId);
+    /**
+     * @brief Sets whether traffic from undefined radio IDs is rejected.
+     * @param network The TrafficNetwork instance.
+     * @param reject True to reject undefined radio IDs; otherwise, false.
+     */
+    static void rejectUnknownRIDs(network::TrafficNetwork& network, bool reject);
+    /**
      * @brief Adds a peer to the specified TrafficNetwork.
      * @param network The TrafficNetwork instance.
      * @param peerId The ID of the peer to add.

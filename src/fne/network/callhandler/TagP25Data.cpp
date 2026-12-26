@@ -243,7 +243,9 @@ bool TagP25Data::processFrame(const uint8_t* data, uint32_t len, uint32_t peerId
             return false;
         }
 
-        m_network->learnUnitRouteFromTraffic(peerId, srcId, ssrc);
+        // the source field of a dynamic regroup response is not a radio ID, never learn a route from it
+        if (!isDynRegroupResponse(tsbk.get()))
+            m_network->learnUnitRouteFromTraffic(peerId, srcId, ssrc);
 
         // special case: if we've received a TSDU and its an LC_CALL_TERM; lets validate the source peer ID,
         //  LC_CALL_TERMs should only be sourced from the peer that initiated the call; other peers should not be
@@ -2006,6 +2008,24 @@ bool TagP25Data::isPeerPermitted(uint32_t peerId, lc::LC& control, DUID::E duid,
     return true;
 }
 
+/* Helper to determine if a TSBK is a radio's response to a dynamic regroup command. */
+
+bool TagP25Data::isDynRegroupResponse(const p25::lc::TSBK* tsbk)
+{
+    if (tsbk == nullptr || tsbk->getLCO() != TSBKO::IOSP_EXT_FNCT)
+        return false;
+
+    switch (static_cast<const lc::tsbk::IOSP_EXT_FNCT*>(tsbk)->getExtendedFunction()) {
+    case ExtendedFunctions::DYN_REGRP_REQ_ACK:
+    case ExtendedFunctions::DYN_REGRP_CANCEL_ACK:
+    case ExtendedFunctions::DYN_REGRP_LOCK_ACK:
+    case ExtendedFunctions::DYN_REGRP_UNLOCK_ACK:
+        return true;
+    default:
+        return false;
+    }
+}
+
 /* Helper to validate the P25 call stream. */
 
 bool TagP25Data::validate(uint32_t peerId, lc::LC& control, DUID::E duid, const p25::lc::TSBK* tsbk, uint8_t frameType, uint32_t streamId)
@@ -2014,8 +2034,11 @@ bool TagP25Data::validate(uint32_t peerId, lc::LC& control, DUID::E duid, const 
     if (g_promiscuousHub)
         return true;
 
+    // a dynamic regroup response identifies the responding radio in the target field, not the source field
+    const uint32_t radioId = isDynRegroupResponse(tsbk) ? tsbk->getDstId() : control.getSrcId();
+
     bool skipRidCheck = false;
-    if ((control.getMFId() == MFG_MOT && control.getSrcId() == 0U) || control.getSrcId() > WUID_FNE) {
+    if ((control.getMFId() == MFG_MOT && radioId == 0U) || radioId > WUID_FNE) {
         skipRidCheck = true;
     }
 
@@ -2024,14 +2047,14 @@ bool TagP25Data::validate(uint32_t peerId, lc::LC& control, DUID::E duid, const 
     // is the source ID a blacklisted ID?
     bool rejectUnknownBadCall = false;
     if (!skipRidCheck) {
-        lookups::RadioId rid = m_network->m_ridLookup->find(control.getSrcId());
+        lookups::RadioId rid = m_network->m_ridLookup->find(radioId);
         if (!rid.radioDefault()) {
             if (!rid.radioEnabled()) {
                 // report error event to metrics
-                TrafficNetwork::MetricsLogging::logCallErrorEvent(m_network, peerId, streamId, control.getSrcId(), control.getDstId(), std::string(DB_ERRSTR_DISABLED_SRC_RID));
+                TrafficNetwork::MetricsLogging::logCallErrorEvent(m_network, peerId, streamId, radioId, control.getDstId(), std::string(DB_ERRSTR_DISABLED_SRC_RID));
 
                 if (m_network->m_logDenials)
-                    LogError(LOG_P25, DB_ERRSTR_DISABLED_SRC_RID ", peer = %u, srcId = %u, dstId = %u", peerId, control.getSrcId(), control.getDstId());
+                    LogError(LOG_P25, DB_ERRSTR_DISABLED_SRC_RID ", peer = %u, srcId = %u, dstId = %u", peerId, radioId, control.getDstId());
 
                 // report In-Call Control to the peer sending traffic
                 m_network->writePeerICC(peerId, streamId, NET_SUBFUNC::PROTOCOL_SUBFUNC_P25, NET_ICC::REJECT_TRAFFIC, control.getDstId());
