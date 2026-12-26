@@ -3185,7 +3185,7 @@ void RESTAPI::restAPI_PutP25RID(const HTTPPayload& request, HTTPPayload& reply, 
         reply.payload(response);
     }
     else if (::strtolower(command) == RID_CMD_DYN_REGRP) {
-        // validate talkgroup ID is a individual talkgroup within the JSON blob
+        // validate talkgroup ID is a whole number from 1 to 65534 within the JSON blob
         if (!isRegroupTalkgroupId(req["tgId"])) {
             errorPayload(reply, "talkgroup ID was not valid");
             return;

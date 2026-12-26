@@ -717,6 +717,24 @@ bool ControlSignaling::process(uint8_t* data, uint32_t len, std::unique_ptr<lc::
                         tsbk->toString(true).c_str(), iosp->getExtendedFunction(), srcId, dstId);
                 }
 
+                // regroup commands only originate from the FNE; forwarding one received over RF would have
+                // other sites transmit it
+                bool regroupCommand = false;
+                switch (iosp->getExtendedFunction()) {
+                case ExtendedFunctions::DYN_REGRP_REQ:
+                case ExtendedFunctions::DYN_REGRP_CANCEL:
+                case ExtendedFunctions::DYN_REGRP_LOCK:
+                case ExtendedFunctions::DYN_REGRP_UNLOCK:
+                    regroupCommand = true;
+                    break;
+                }
+
+                if (regroupCommand) {
+                    LogWarning(LOG_RF, P25_TSDU_STR ", %s, ignoring dynamic regroup command received over RF, op = $%04X, arg = %u, tgt = %u",
+                        tsbk->toString(true).c_str(), iosp->getExtendedFunction(), srcId, dstId);
+                    break;
+                }
+
                 // generate activity log entry
                 switch (iosp->getExtendedFunction()) {
                 // Standard

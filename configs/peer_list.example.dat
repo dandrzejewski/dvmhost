@@ -14,8 +14,9 @@
 #   * CAN REQUEST KEYS  [OPTIONAL]  - Flag indicating the peer connection is allowed to request encryption keys.
 #                                       If this flag is disabled (0), and the connected peer requests and encryption key
 #                                       the encryption key request will be dropped and ignored.
-#   * CAN ISSUE INHIBIT [OPTIONAL]  - Flag indicating the peer connection is capable of transmitting inhibit packets.
-#                                       If this flag is disabled (0), and the connected peer issues an inhibit to the network
+#   * CAN ISSUE INHIBIT [OPTIONAL]  - Flag indicating the peer connection is capable of transmitting inhibit and P25 dynamic
+#                                       regroup packets.
+#                                       If this flag is disabled (0), and the connected peer issues one of these to the network
 #                                       this FNE will drop the packet and ignore it.
 #   * HAS CALL PRIORITY [OPTIONAL]  - Flag indicating the peer connection has call priority.
 #                                       If this flag is disabled (0), and the connected peer tries to transmit over an on going

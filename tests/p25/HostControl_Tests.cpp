@@ -941,6 +941,34 @@ TEST_CASE("P25 dynamic regroup responses are forwarded to the FNE as inbound TSD
     }
 }
 
+TEST_CASE("P25 dynamic regroup commands received over RF are not forwarded to the FNE",
+    "[p25][host][control][subscriber-operations][dyn-regrp]")
+{
+    const uint32_t functions[] = {
+        p25::defines::ExtendedFunctions::DYN_REGRP_REQ, p25::defines::ExtendedFunctions::DYN_REGRP_CANCEL,
+        p25::defines::ExtendedFunctions::DYN_REGRP_LOCK, p25::defines::ExtendedFunctions::DYN_REGRP_UNLOCK
+    };
+
+    for (uint32_t function : functions) {
+        CAPTURE(function);
+        P25HostHarness harness(true, true);
+        HostTestHooks::p25ConfigureU2U(*harness.m_control, false);
+        harness.m_ridLookup.addEntry(123456U, true, "regroup target");
+
+        p25::lc::tsbk::IOSP_EXT_FNCT command;
+        command.setMFId(p25::defines::MFG_MOT);
+        command.setExtendedFunction(function);
+        command.setSrcId(1001U);
+        command.setDstId(123456U);
+
+        uint8_t raw[p25::defines::P25_TSBK_LENGTH_BYTES] = { 0U };
+        command.encode(raw, true, true);
+
+        HostTestHooks::p25ProcessRawTSBK(*harness.m_control, raw);
+        CHECK(harness.network()->tsduWriteCount() == 0U);
+    }
+}
+
 TEST_CASE("P25 dynamic regroup responses log the responding radio",
     "[p25][host][control][subscriber-operations][dyn-regrp]")
 {

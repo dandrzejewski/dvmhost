@@ -201,10 +201,7 @@ bool TagP25Data::processFrame(const uint8_t* data, uint32_t len, uint32_t peerId
             extendedFuncResponse = function == ExtendedFunctions::CHECK_ACK ||
                 function == ExtendedFunctions::INHIBIT_ACK || 
                 function == ExtendedFunctions::UNINHIBIT_ACK ||
-                function == ExtendedFunctions::DYN_REGRP_CANCEL_ACK ||
-                function == ExtendedFunctions::DYN_REGRP_LOCK_ACK ||
-                function == ExtendedFunctions::DYN_REGRP_REQ_ACK ||
-                function == ExtendedFunctions::DYN_REGRP_UNLOCK_ACK;
+                isDynRegroupResponse(tsbk.get());
         }
     }
 
@@ -243,8 +240,8 @@ bool TagP25Data::processFrame(const uint8_t* data, uint32_t len, uint32_t peerId
             return false;
         }
 
-        // the source field of a dynamic regroup response is not a radio ID, never learn a route from it
-        if (!isDynRegroupResponse(tsbk.get()))
+        // the source field of a dynamic regroup message is not a radio ID, never learn a route from it
+        if (!isDynRegroupCommand(tsbk.get()) && !isDynRegroupResponse(tsbk.get()))
             m_network->learnUnitRouteFromTraffic(peerId, srcId, ssrc);
 
         // special case: if we've received a TSDU and its an LC_CALL_TERM; lets validate the source peer ID,
@@ -2008,6 +2005,24 @@ bool TagP25Data::isPeerPermitted(uint32_t peerId, lc::LC& control, DUID::E duid,
     return true;
 }
 
+/* Helper to determine if a TSBK is a dynamic regroup command. */
+
+bool TagP25Data::isDynRegroupCommand(const p25::lc::TSBK* tsbk)
+{
+    if (tsbk == nullptr || tsbk->getLCO() != TSBKO::IOSP_EXT_FNCT)
+        return false;
+
+    switch (static_cast<const lc::tsbk::IOSP_EXT_FNCT*>(tsbk)->getExtendedFunction()) {
+    case ExtendedFunctions::DYN_REGRP_REQ:
+    case ExtendedFunctions::DYN_REGRP_CANCEL:
+    case ExtendedFunctions::DYN_REGRP_LOCK:
+    case ExtendedFunctions::DYN_REGRP_UNLOCK:
+        return true;
+    default:
+        return false;
+    }
+}
+
 /* Helper to determine if a TSBK is a radio's response to a dynamic regroup command. */
 
 bool TagP25Data::isDynRegroupResponse(const p25::lc::TSBK* tsbk)
@@ -2034,10 +2049,23 @@ bool TagP25Data::validate(uint32_t peerId, lc::LC& control, DUID::E duid, const 
     if (g_promiscuousHub)
         return true;
 
+    // regrouping takes control of a radio, so it requires the same permission as inhibit; this is checked
+    // first because traffic flagged as unit-to-unit is accepted below without examining the TSBK
+    const bool regroupCommand = isDynRegroupCommand(tsbk);
+    if (regroupCommand) {
+        lookups::PeerId pid = m_network->m_peerListLookup->find(peerId);
+        if (!pid.peerDefault() && !pid.canIssueInhibit()) {
+            LogWarning(LOG_P25, "PEER %u attempted dynamic regroup, not authorized, op = $%04X, tgt = %u", peerId,
+                static_cast<const lc::tsbk::IOSP_EXT_FNCT*>(tsbk)->getExtendedFunction(), tsbk->getDstId());
+            return false;
+        }
+    }
+
     // a dynamic regroup response identifies the responding radio in the target field, not the source field
     const uint32_t radioId = isDynRegroupResponse(tsbk) ? tsbk->getDstId() : control.getSrcId();
 
-    bool skipRidCheck = false;
+    // a dynamic regroup command has no source radio, the source field is the command argument
+    bool skipRidCheck = regroupCommand;
     if ((control.getMFId() == MFG_MOT && radioId == 0U) || radioId > WUID_FNE) {
         skipRidCheck = true;
     }
@@ -2227,18 +2255,6 @@ bool TagP25Data::validate(uint32_t peerId, lc::LC& control, DUID::E duid, const 
                                 {
                                     if (!pid.peerDefault() && !pid.canIssueInhibit()) {
                                         LogWarning(LOG_P25, "PEER %u attempted inhibit/unhibit, not authorized", peerId);
-                                        return false;
-                                    }
-                                }
-                                break;
-                            case ExtendedFunctions::DYN_REGRP_REQ:
-                            case ExtendedFunctions::DYN_REGRP_CANCEL:
-                            case ExtendedFunctions::DYN_REGRP_LOCK:
-                            case ExtendedFunctions::DYN_REGRP_UNLOCK:
-                                {
-                                    // regrouping takes control of a radio, so it requires the same permission as inhibit
-                                    if (!pid.peerDefault() && !pid.canIssueInhibit()) {
-                                        LogWarning(LOG_P25, "PEER %u attempted dynamic regroup, not authorized, op = $%04X, tgt = %u", peerId, func, tsbk->getDstId());
                                         return false;
                                     }
                                 }

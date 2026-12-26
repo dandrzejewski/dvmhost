@@ -415,16 +415,17 @@ public:
     static bool processRadioCheckResponse(network::TrafficNetwork& network,
         ParrotProtocol protocol, uint32_t peerId, uint32_t subscriberId);
     /**
-     * @brief Validates a P25 extended function TSDU received from a peer.
+     * @brief Validates a Motorola P25 extended function TSDU received from a peer.
      * @param network The TrafficNetwork instance.
      * @param peerId Originating peer ID.
      * @param function Extended function code.
      * @param argument Extended function argument.
      * @param subscriberId Target subscriber ID.
+     * @param group False to flag the message as unit-to-unit traffic; otherwise, true.
      * @returns bool True when the FNE accepts the message; otherwise, false.
      */
     static bool validateP25ExtendedFunction(network::TrafficNetwork& network, uint32_t peerId,
-        uint32_t function, uint32_t argument, uint32_t subscriberId);
+        uint32_t function, uint32_t argument, uint32_t subscriberId, bool group = true);
     /**
      * @brief Passes a Motorola extended function TSDU from a peer through the P25 frame processor.
      * @param network The TrafficNetwork instance.

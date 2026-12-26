@@ -553,6 +553,71 @@ TEST_CASE("FNE accepts peer dynamic regroup commands only from authorized peers"
     }
 }
 
+TEST_CASE("FNE dynamic regroup permission applies to commands flagged as unit-to-unit traffic",
+    "[fne][network][subscriber-operations][dyn-regrp]")
+{
+    constexpr uint32_t UNAUTHORIZED_PEER_ID = 1001U;
+    constexpr uint32_t SUBSCRIBER_ID = 123456U;
+
+    FNEHarness harness;
+    lookups::PeerListLookup peers("", 0U, true);
+    peers.addEntry(UNAUTHORIZED_PEER_ID, lookups::PeerId(UNAUTHORIZED_PEER_ID, "", "", false));
+    harness.traffic.setLookups(&harness.radios, nullptr, &harness.talkgroups, &peers, nullptr, nullptr);
+    harness.radios.addEntry(SUBSCRIBER_ID, true, "regroup target");
+    FNETestHooks::addPeer(harness.traffic, UNAUTHORIZED_PEER_ID, network::NET_STAT_RUNNING, true);
+    FNETestHooks::configurePrivateCallRouting(harness.traffic, true, "flood", true, 60000U);
+
+    const uint32_t commands[] = {
+        p25::defines::ExtendedFunctions::DYN_REGRP_REQ, p25::defines::ExtendedFunctions::DYN_REGRP_CANCEL,
+        p25::defines::ExtendedFunctions::DYN_REGRP_LOCK, p25::defines::ExtendedFunctions::DYN_REGRP_UNLOCK
+    };
+    for (uint32_t command : commands) {
+        CAPTURE(command);
+        CHECK_FALSE(FNETestHooks::validateP25ExtendedFunction(harness.traffic, UNAUTHORIZED_PEER_ID, command, 1001U, SUBSCRIBER_ID, false));
+    }
+}
+
+TEST_CASE("FNE dynamic regroup commands never treat the argument as a radio ID",
+    "[fne][network][subscriber-operations][dyn-regrp]")
+{
+    constexpr uint32_t CONSOLE_PEER_ID = 1001U;
+    constexpr uint32_t HOST_PEER_ID = 1002U;
+    constexpr uint32_t SUBSCRIBER_ID = 123456U;
+    constexpr uint32_t TALKGROUP_ID = 1001U;
+
+    FNEHarness harness;
+    lookups::PeerListLookup peers("", 0U, true);
+    lookups::PeerId authorized(CONSOLE_PEER_ID, "", "", false);
+    authorized.canIssueInhibit(true);
+    peers.addEntry(CONSOLE_PEER_ID, authorized);
+    harness.traffic.setLookups(&harness.radios, nullptr, &harness.talkgroups, &peers, nullptr, nullptr);
+    FNETestHooks::addPeer(harness.traffic, CONSOLE_PEER_ID, network::NET_STAT_RUNNING, true);
+    FNETestHooks::addPeer(harness.traffic, HOST_PEER_ID, network::NET_STAT_RUNNING, true);
+    FNETestHooks::configurePrivateCallRouting(harness.traffic, true, "flood", true, 60000U);
+    FNETestHooks::rejectUnknownRIDs(harness.traffic, true);
+    harness.radios.addEntry(SUBSCRIBER_ID, true, "regroup target");
+
+    std::vector<uint32_t> writes;
+    FNETestHooks::capturePeerWrites(harness.traffic, writes);
+
+    const uint32_t commands[] = {
+        p25::defines::ExtendedFunctions::DYN_REGRP_REQ, p25::defines::ExtendedFunctions::DYN_REGRP_CANCEL,
+        p25::defines::ExtendedFunctions::DYN_REGRP_LOCK, p25::defines::ExtendedFunctions::DYN_REGRP_UNLOCK
+    };
+    for (bool disabledRadioSharesNumber : { false, true }) {
+        if (disabledRadioSharesNumber)
+            harness.radios.addEntry(TALKGROUP_ID, false, "unrelated disabled radio");
+
+        for (uint32_t command : commands) {
+            CAPTURE(disabledRadioSharesNumber, command);
+            writes.clear();
+            CHECK(FNETestHooks::processP25ExtendedFunction(harness.traffic, CONSOLE_PEER_ID, command, TALKGROUP_ID, SUBSCRIBER_ID));
+            CHECK(std::find(writes.begin(), writes.end(), HOST_PEER_ID) != writes.end());
+            CHECK(FNETestHooks::findUnitRoute(harness.traffic, TALKGROUP_ID) == 0U);
+        }
+    }
+}
+
 TEST_CASE("FNE dynamic regroup responses are validated and routed by the responding radio",
     "[fne][network][subscriber-operations][dyn-regrp]")
 {

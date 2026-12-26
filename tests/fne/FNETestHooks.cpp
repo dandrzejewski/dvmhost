@@ -607,13 +607,13 @@ bool FNETestHooks::processRadioCheckResponse(TrafficNetwork& network,
     return false;
 }
 
-/* Validates a P25 extended function TSDU received from a peer. */
+/* Validates a Motorola P25 extended function TSDU received from a peer. */
 
 bool FNETestHooks::validateP25ExtendedFunction(TrafficNetwork& network, uint32_t peerId,
-    uint32_t function, uint32_t argument, uint32_t subscriberId)
+    uint32_t function, uint32_t argument, uint32_t subscriberId, bool group)
 {
     p25::lc::tsbk::IOSP_EXT_FNCT message;
-    message.setMFId((function >> 8) == 0x02U ? p25::defines::MFG_MOT : p25::defines::MFG_STANDARD);
+    message.setMFId(p25::defines::MFG_MOT);
     message.setExtendedFunction(function);
     message.setSrcId(argument);
     message.setDstId(subscriberId);
@@ -623,6 +623,7 @@ bool FNETestHooks::validateP25ExtendedFunction(TrafficNetwork& network, uint32_t
     control.setMFId(message.getMFId());
     control.setSrcId(argument);
     control.setDstId(subscriberId);
+    control.setGroup(group);
 
     return network.m_tagP25->validate(peerId, control, p25::defines::DUID::TSDU, &message,
         p25::defines::FrameType::TERMINATOR, 1U);
