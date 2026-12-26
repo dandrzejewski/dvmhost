@@ -939,7 +939,7 @@ X-DVM-Auth-Token: {token}
 - `peerPassword`: Whether peer has a password configured (true/false)
 - `peerReplica`: Whether peer participates in peer replication
 - `canRequestKeys`: Whether peer can request encryption keys
-- `canIssueInhibit`: Whether peer can issue radio inhibit commands
+- `canIssueInhibit`: Whether peer can issue radio inhibit and P25 dynamic regroup commands
 - `hasCallPriority`: Whether peer has call priority (can preempt other calls)
 - `telephoneInterconnect`: Whether peer is a telephone interconnect gateway
 
@@ -977,7 +977,7 @@ Content-Type: application/json
 - `peerPassword` (optional): Peer authentication password (string, not boolean)
 - `peerReplica` (optional): Whether peer participates in peer replication (default: false)
 - `canRequestKeys` (optional): Whether peer can request encryption keys (default: false)
-- `canIssueInhibit` (optional): Whether peer can issue radio inhibit commands (default: false)
+- `canIssueInhibit` (optional): Whether peer can issue radio inhibit and P25 dynamic regroup commands (default: false)
 - `hasCallPriority` (optional): Whether peer has call priority (default: false)
 - `telephoneInterconnect` (optional): Whether peer is a telephone interconnect gateway (default: false)
 

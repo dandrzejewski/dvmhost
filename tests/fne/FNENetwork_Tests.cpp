@@ -508,6 +508,46 @@ TEST_CASE("FNE records radio-check responses and permits selective relay",
     }
 }
 
+TEST_CASE("FNE accepts peer dynamic regroup commands only from authorized peers",
+    "[fne][network][subscriber-operations][dyn-regrp]")
+{
+    constexpr uint32_t UNAUTHORIZED_PEER_ID = 1001U;
+    constexpr uint32_t AUTHORIZED_PEER_ID = 1002U;
+    constexpr uint32_t UNLISTED_PEER_ID = 1003U;
+    constexpr uint32_t SUBSCRIBER_ID = 123456U;
+
+    FNEHarness harness;
+    lookups::PeerListLookup peers("", 0U, true);
+    peers.addEntry(UNAUTHORIZED_PEER_ID, lookups::PeerId(UNAUTHORIZED_PEER_ID, "", "", false));
+    lookups::PeerId authorized(AUTHORIZED_PEER_ID, "", "", false);
+    authorized.canIssueInhibit(true);
+    peers.addEntry(AUTHORIZED_PEER_ID, authorized);
+    harness.traffic.setLookups(&harness.radios, nullptr, &harness.talkgroups, &peers, nullptr, nullptr);
+
+    const uint32_t commands[] = {
+        p25::defines::ExtendedFunctions::DYN_REGRP_REQ, p25::defines::ExtendedFunctions::DYN_REGRP_CANCEL,
+        p25::defines::ExtendedFunctions::DYN_REGRP_LOCK, p25::defines::ExtendedFunctions::DYN_REGRP_UNLOCK
+    };
+    for (uint32_t command : commands) {
+        CAPTURE(command);
+        CHECK_FALSE(FNETestHooks::validateP25ExtendedFunction(harness.traffic, UNAUTHORIZED_PEER_ID, command, 1001U, SUBSCRIBER_ID));
+        CHECK(FNETestHooks::validateP25ExtendedFunction(harness.traffic, AUTHORIZED_PEER_ID, command, 1001U, SUBSCRIBER_ID));
+
+        // unlisted peers keep the same treatment inhibit commands receive
+        CHECK(FNETestHooks::validateP25ExtendedFunction(harness.traffic, UNLISTED_PEER_ID, command, 1001U, SUBSCRIBER_ID));
+    }
+
+    // a site without command permission must still be able to deliver radio responses
+    const uint32_t responses[] = {
+        p25::defines::ExtendedFunctions::DYN_REGRP_REQ_ACK, p25::defines::ExtendedFunctions::DYN_REGRP_CANCEL_ACK,
+        p25::defines::ExtendedFunctions::DYN_REGRP_LOCK_ACK, p25::defines::ExtendedFunctions::DYN_REGRP_UNLOCK_ACK
+    };
+    for (uint32_t response : responses) {
+        CAPTURE(response);
+        CHECK(FNETestHooks::validateP25ExtendedFunction(harness.traffic, UNAUTHORIZED_PEER_ID, response, 1001U, SUBSCRIBER_ID));
+    }
+}
+
 TEST_CASE("FNE unit route registry timestamps learned routes", "[fne][routing][u2u][registry]")
 {
     network::UnitRouteRegistry registry(1000U);

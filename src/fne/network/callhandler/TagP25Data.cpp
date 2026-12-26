@@ -2208,6 +2208,18 @@ bool TagP25Data::validate(uint32_t peerId, lc::LC& control, DUID::E duid, const 
                                     }
                                 }
                                 break;
+                            case ExtendedFunctions::DYN_REGRP_REQ:
+                            case ExtendedFunctions::DYN_REGRP_CANCEL:
+                            case ExtendedFunctions::DYN_REGRP_LOCK:
+                            case ExtendedFunctions::DYN_REGRP_UNLOCK:
+                                {
+                                    // regrouping takes control of a radio, so it requires the same permission as inhibit
+                                    if (!pid.peerDefault() && !pid.canIssueInhibit()) {
+                                        LogWarning(LOG_P25, "PEER %u attempted dynamic regroup, not authorized, op = $%04X, tgt = %u", peerId, func, tsbk->getDstId());
+                                        return false;
+                                    }
+                                }
+                                break;
                         }
                     }
                 }

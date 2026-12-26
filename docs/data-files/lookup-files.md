@@ -89,7 +89,7 @@ PeerID,Password,Replication,Alias,CanRequestKeys,CanIssueInhibit,HasCallPriority
 | 3 `Replication` | `1` marks an FNE peer-link/replica eligible for full configuration and system traffic. Default false. |
 | 4 `Alias` | Optional display name. |
 | 5 `CanRequestKeys` | `1` permits encryption-key requests. Default false. |
-| 6 `CanIssueInhibit` | `1` permits inhibit signaling. Default false. |
+| 6 `CanIssueInhibit` | `1` permits inhibit and P25 dynamic regroup signaling. Default false. |
 | 7 `HasCallPriority` | `1` allows priority over normal collision handling. Default false. |
 | 8 `JitterEnabled` | `1` enables adaptive reordering for this peer. It trades added latency for tolerance of late/out-of-order network frames. |
 | 9 `JitterMaxFrames` | Maximum buffered depth. Default `4`; use `2–8` frames. The CSV loader assigns this field directly and currently bypasses the clamping helper, so out-of-range file values can reach the live connection. Larger values tolerate more reordering but increase latency and memory use. |
@@ -99,7 +99,7 @@ PeerID,Password,Replication,Alias,CanRequestKeys,CanIssueInhibit,HasCallPriority
 
 The FNE first applies peer-list admission when peer ACL enforcement is enabled. A missing peer is rejected when the list contains entries; when enforcement is disabled, the list is not an allow-list. A configured-but-empty peer ACL currently fails open and logs a warning, allowing all peers. Treat that state as a deployment error rather than a safe deny-all configuration. Empty optional Boolean fields default false except `AllowUnitToUnit`, which defaults true for compatibility.
 
-Replication is a high-trust role: replica and SysView peers bypass ordinary talkgroup recipient filtering in call handlers, and replicas receive replicated lookup/configuration datasets and system traffic. `HasCallPriority` bypasses normal collision arbitration for that peer; it is not a general QoS weight. `CanIssueInhibit` controls acceptance of inhibit/uninhibit signaling, while `CanRequestKeys` is only one gate in the key-request path. `TelephoneInterconnect` marks the specialized gateway used for interconnect routing. Do not grant any of these capabilities merely to make a connection succeed.
+Replication is a high-trust role: replica and SysView peers bypass ordinary talkgroup recipient filtering in call handlers, and replicas receive replicated lookup/configuration datasets and system traffic. `HasCallPriority` bypasses normal collision arbitration for that peer; it is not a general QoS weight. `CanIssueInhibit` controls acceptance of inhibit/uninhibit and P25 dynamic regroup signaling, while `CanRequestKeys` is only one gate in the key-request path. `TelephoneInterconnect` marks the specialized gateway used for interconnect routing. Do not grant any of these capabilities merely to make a connection succeed.
 
 ### Peer-list processing and use cases
 

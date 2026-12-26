@@ -15,6 +15,7 @@
 #include "common/p25/lc/tsbk/OSP_GRP_AFF_Q.h"
 #include "common/p25/lc/tsbk/ISP_GRP_AFF_Q_RSP.h"
 #include "common/p25/lc/tsbk/OSP_TSBK_RAW.h"
+#include "common/p25/lc/tsbk/IOSP_EXT_FNCT.h"
 #include "common/p25/lc/tsbk/TSBKFactory.h"
 #include "common/p25/data/DataBlock.h"
 #include "common/p25/data/DataHeader.h"
@@ -827,5 +828,38 @@ TEST_CASE("TSBK", "[p25][tsbk]") {
 
             REQUIRE(tsbk2.getLCO() == (lco & 0x3F));
         }
+    }
+}
+
+TEST_CASE("P25 TSBK factory decodes Motorola dynamic regroup messages", "[p25][tsbk][dyn-regrp]")
+{
+    const uint16_t functions[] = {
+        ExtendedFunctions::DYN_REGRP_REQ, ExtendedFunctions::DYN_REGRP_CANCEL,
+        ExtendedFunctions::DYN_REGRP_LOCK, ExtendedFunctions::DYN_REGRP_UNLOCK,
+        ExtendedFunctions::DYN_REGRP_REQ_ACK, ExtendedFunctions::DYN_REGRP_CANCEL_ACK,
+        ExtendedFunctions::DYN_REGRP_LOCK_ACK, ExtendedFunctions::DYN_REGRP_UNLOCK_ACK
+    };
+
+    for (uint16_t function : functions) {
+        CAPTURE(function);
+
+        // argument $0003E9 (1001) and target $01E240 (123456), laid out without the encoder
+        uint8_t raw[P25_TSBK_LENGTH_BYTES] = {
+            0xA4U, 0x90U, (uint8_t)(function >> 8), (uint8_t)(function & 0xFFU),
+            0x00U, 0x03U, 0xE9U, 0x01U, 0xE2U, 0x40U, 0x00U, 0x00U
+        };
+        edac::CRC::addCCITT162(raw, P25_TSBK_LENGTH_BYTES);
+
+        std::unique_ptr<TSBK> decoded = TSBKFactory::createTSBK(raw, true);
+        CHECK(decoded != nullptr);
+        if (decoded == nullptr)
+            continue;
+
+        IOSP_EXT_FNCT* extendedFunction = dynamic_cast<IOSP_EXT_FNCT*>(decoded.get());
+        REQUIRE(extendedFunction != nullptr);
+        CHECK(extendedFunction->getMFId() == MFG_MOT);
+        CHECK(extendedFunction->getExtendedFunction() == function);
+        CHECK(extendedFunction->getSrcId() == 1001U);
+        CHECK(extendedFunction->getDstId() == 123456U);
     }
 }

@@ -131,6 +131,7 @@ std::unique_ptr<TSBK> TSBKFactory::createTSBK(const uint8_t* data, bool rawTSBK)
         case TSBKO::IOSP_MSG_UPDT:
         case TSBKO::IOSP_CALL_ALRT:
         case TSBKO::IOSP_ACK_RSP:
+        case TSBKO::IOSP_EXT_FNCT:
         case TSBKO::IOSP_GRP_AFF:
         case TSBKO::IOSP_U_REG:
         case TSBKO::ISP_CAN_SRV_REQ:

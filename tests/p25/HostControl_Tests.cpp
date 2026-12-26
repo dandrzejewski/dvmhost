@@ -852,6 +852,77 @@ TEST_CASE("P25 radio-check responses are forwarded to the FNE as inbound TSDUs",
     CHECK((harness.network()->lastTSDUControlByte() & network::NET_CTRL_ISP) != 0U);
 }
 
+TEST_CASE("P25 network dynamic regroup commands are transmitted over RF",
+    "[p25][host][control][subscriber-operations][dyn-regrp]")
+{
+    const uint32_t functions[] = {
+        p25::defines::ExtendedFunctions::DYN_REGRP_REQ, p25::defines::ExtendedFunctions::DYN_REGRP_CANCEL,
+        p25::defines::ExtendedFunctions::DYN_REGRP_LOCK, p25::defines::ExtendedFunctions::DYN_REGRP_UNLOCK
+    };
+
+    for (uint32_t function : functions) {
+        CAPTURE(function);
+        P25HostHarness harness;
+        HostTestHooks::p25ConfigureU2U(*harness.m_control, false);
+        harness.m_ridLookup.addEntry(123456U, true, "regroup target");
+
+        const uint32_t argument = (function == p25::defines::ExtendedFunctions::DYN_REGRP_REQ) ? 1001U : 0U;
+        p25::lc::tsbk::IOSP_EXT_FNCT command;
+        command.setMFId(p25::defines::MFG_MOT);
+        command.setExtendedFunction(function);
+        command.setSrcId(argument);
+        command.setDstId(123456U);
+
+        uint8_t raw[p25::defines::P25_TSBK_LENGTH_BYTES] = { 0U };
+        command.encode(raw, true, true);
+
+        CHECK(HostTestHooks::p25ProcessNetworkRawTSBK(*harness.m_control, raw));
+
+        uint8_t frame[p25::defines::P25_PDU_FRAME_LENGTH_BYTES + 2U] = { 0U };
+        const uint32_t length = harness.m_control->getFrame(frame);
+        CHECK(length == p25::defines::P25_TSDU_FRAME_LENGTH_BYTES + 2U);
+        if (length != p25::defines::P25_TSDU_FRAME_LENGTH_BYTES + 2U)
+            continue;
+
+        p25::lc::tsbk::IOSP_EXT_FNCT transmitted;
+        REQUIRE(transmitted.decode(frame + 2U));
+        CHECK(transmitted.getMFId() == p25::defines::MFG_MOT);
+        CHECK(transmitted.getExtendedFunction() == function);
+        CHECK(transmitted.getSrcId() == argument);
+        CHECK(transmitted.getDstId() == 123456U);
+    }
+}
+
+TEST_CASE("P25 dynamic regroup responses are forwarded to the FNE as inbound TSDUs",
+    "[p25][host][control][subscriber-operations][direction][dyn-regrp]")
+{
+    const uint32_t functions[] = {
+        p25::defines::ExtendedFunctions::DYN_REGRP_REQ_ACK, p25::defines::ExtendedFunctions::DYN_REGRP_CANCEL_ACK,
+        p25::defines::ExtendedFunctions::DYN_REGRP_LOCK_ACK, p25::defines::ExtendedFunctions::DYN_REGRP_UNLOCK_ACK
+    };
+
+    for (uint32_t function : functions) {
+        CAPTURE(function);
+        P25HostHarness harness(true, true);
+        HostTestHooks::p25ConfigureU2U(*harness.m_control, false);
+        harness.m_ridLookup.addEntry(123456U, true, "regroup responder");
+
+        p25::lc::tsbk::IOSP_EXT_FNCT response;
+        response.setMFId(p25::defines::MFG_MOT);
+        response.setExtendedFunction(function);
+        response.setSrcId(1001U);
+        response.setDstId(123456U);
+
+        uint8_t raw[p25::defines::P25_TSBK_LENGTH_BYTES] = { 0U };
+        response.encode(raw, true, true);
+
+        CHECK(HostTestHooks::p25ProcessRawTSBK(*harness.m_control, raw));
+        CHECK(harness.network()->tsduWriteCount() == 1U);
+        CHECK(harness.network()->lastTSDULCO() == p25::defines::TSBKO::IOSP_EXT_FNCT);
+        CHECK((harness.network()->lastTSDUControlByte() & network::NET_CTRL_ISP) != 0U);
+    }
+}
+
 TEST_CASE("P25 dedicated control channels silently discard network voice unless voice on control is enabled",
     "[p25][host][control][dedicated][network-voice]")
 {
